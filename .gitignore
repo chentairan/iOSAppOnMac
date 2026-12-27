@@ -1,0 +1,16 @@
+# Build outputs
+build/
+*.app/
+*.icns
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# User data / sensitive FairPlay files
+*.ipa
+*.snapshot
+*.bin
+unfairplay-models/
+.fairplayed.env
