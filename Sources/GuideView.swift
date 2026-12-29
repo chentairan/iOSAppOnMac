@@ -97,8 +97,13 @@ struct GuideView: View {
                         )
                         Divider()
                         faqItem(
+                            q: "哪些类型的应用不支持通过本流程转换运行？（如代理 / VPN 类应用）",
+                            a: "依赖受限系统权限的应用——例如 VPN / NetworkExtension（Packet Tunnel）、App Groups（group.*）、iCloud、Push 等（典型如 Egern 等网络代理工具）——暂不支持通过本流程转换运行。原因在于 unfairplay convert-decrypted-ipa-macos 会剥离原有签名与描述文件，仅保留基础沙盒与网络客户端权限做 ad-hoc 重签；在 SIP 开启且无 Apple 开发者描述文件的情况下，这类应用启动后会因缺失权限/容器而闪退或无法开启隧道。"
+                        )
+                        Divider()
+                        faqItem(
                             q: "转换后的 .app 打开闪退怎么办？",
-                            a: "部分带强签名校验或游戏类应用在原生转换模式下可能闪退，建议在「本地 IPA 处理」中选择「仅脱壳生成 IPA」，再用 PlayCover 导入脱壳后的 .ipa 并调整模拟机型（如 iPad Pro）运行。"
+                            a: "请先确认该应用不属于上述强依赖 VPN/NetworkExtension/App Groups 的应用。对于普通应用或游戏，若原生转换后闪退，建议在「本地 IPA 处理」中选择「仅脱壳生成 IPA」，再用 PlayCover 导入脱壳后的 .ipa 并调整模拟机型（如 iPad Pro）运行。"
                         )
                         Divider()
                         faqItem(

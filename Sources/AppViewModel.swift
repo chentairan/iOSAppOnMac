@@ -298,25 +298,39 @@ final class AppViewModel: ObservableObject {
 
         do {
             let res = try await runner.run(executable: ipatoolPath, arguments: args)
+            let combined = (res.stdout + "\n" + res.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
+            let requires2FA =
+                combined.localizedCaseInsensitiveContains("2fa") ||
+                combined.localizedCaseInsensitiveContains("auth-code") ||
+                combined.localizedCaseInsensitiveContains("auth code") ||
+                combined.localizedCaseInsensitiveContains("two-factor") ||
+                combined.localizedCaseInsensitiveContains("verification")
+
+            if requires2FA {
+                loginNeeds2FA = true
+                loginErrorMessage = "需要双重认证（2FA）：请在受信任设备查看 6 位验证码，填入上方「验证码」框后再次点击登录。"
+                log(.warning, "登录需要双重认证（2FA）验证码")
+                return
+            }
+
             if res.exitCode == 0 {
-                log(.success, "Apple ID 登录成功")
-                loginPassword = ""
-                loginAuthCode = ""
-                loginNeeds2FA = false
-                showLoginSheet = false
                 await refreshAccountInfo()
-            } else {
-                let combined = (res.stdout + "\n" + res.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
-                if combined.localizedCaseInsensitiveContains("2fa") ||
-                   combined.localizedCaseInsensitiveContains("auth code") ||
-                   combined.localizedCaseInsensitiveContains("verification") {
-                    loginNeeds2FA = true
-                    loginErrorMessage = "需要双重认证（2FA），请在受信任设备查看 6 位验证码后填入上方「验证码」框再次点击登录。"
-                    log(.warning, "登录需要双重认证（2FA）验证码")
+                if let email = accountInfo?.email, !email.isEmpty {
+                    log(.success, "Apple ID 登录成功（\(email)）")
+                    loginPassword = ""
+                    loginAuthCode = ""
+                    loginNeeds2FA = false
+                    showLoginSheet = false
                 } else {
-                    loginErrorMessage = combined.isEmpty ? "登录失败（退出码 \(res.exitCode)）" : combined
-                    log(.error, "登录失败：\(loginErrorMessage)")
+                    loginNeeds2FA = true
+                    loginErrorMessage = combined.isEmpty
+                        ? "登录命令已返回但未检测到有效账号，可能需要 2FA 验证码，请填入验证码后重试。"
+                        : "登录未生效（未写入有效账号）：\(combined)"
+                    log(.warning, "ipatool 返回退出码 0，但未读取到有效登录账号：\(combined)")
                 }
+            } else {
+                loginErrorMessage = combined.isEmpty ? "登录失败（退出码 \(res.exitCode)）" : combined
+                log(.error, "登录失败：\(loginErrorMessage)")
             }
         } catch {
             loginErrorMessage = error.localizedDescription
@@ -564,11 +578,16 @@ final class AppViewModel: ObservableObject {
 
         if FileManager.default.fileExists(atPath: appOutputPath) {
             if overwriteExisting {
+                let confirmed = confirmOverwriteExistingApp(at: appOutputPath, appName: preferredAppName)
+                guard confirmed else {
+                    log(.warning, "已取消覆盖已有应用：\(appOutputPath)")
+                    return
+                }
                 do {
-                    try FileManager.default.removeItem(atPath: appOutputPath)
-                    log(.info, "已移除旧版应用：\(appOutputPath)")
+                    try FileManager.default.trashItem(at: URL(fileURLWithPath: appOutputPath), resultingItemURL: nil)
+                    log(.info, "已将原有应用移入废纸篓：\(appOutputPath)")
                 } catch {
-                    log(.error, "无法覆盖已有应用 \(appOutputPath)：\(error.localizedDescription)")
+                    log(.error, "无法移除已有应用 \(appOutputPath)：\(error.localizedDescription)")
                     return
                 }
             } else {
@@ -597,6 +616,13 @@ final class AppViewModel: ObservableObject {
                 log(.error, "转换失败（退出码 \(res.exitCode)）")
                 return
             }
+
+            // Normalize .app bundle permissions from 0700 to standard 0755 (go+rX)
+            let chmodRes = try? await runner.run(executable: "/bin/chmod", arguments: ["-R", "go+rX", appOutputPath])
+            if chmodRes?.exitCode == 0 {
+                log(.info, "已调整应用包目录权限（go+rX / 0755）")
+            }
+
             log(.success, "macOS 应用已生成：\(appOutputPath)")
 
             if autoOpenAfterInstall {
@@ -606,6 +632,20 @@ final class AppViewModel: ObservableObject {
         } catch {
             log(.error, "转换异常：\(error.localizedDescription)")
         }
+    }
+
+    private func confirmOverwriteExistingApp(at path: String, appName: String) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "目标位置已存在「\(appName).app」"
+        let isInApps = path.hasPrefix("/Applications/")
+        let extraHint = isInApps
+            ? "\n\n注意：该路径位于 /Applications，如果原有应用是 Mac App Store 安装的原版应用，继续操作会将其移入废纸篓并替换为当前转换版本。"
+            : "\n\n继续操作会将原有应用移入废纸篓并替换为新版本。"
+        alert.informativeText = "路径：\(path)\(extraHint)"
+        alert.addButton(withTitle: "移入废纸篓并覆盖")
+        alert.addButton(withTitle: "取消")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     func verifySelectedIPA() async {

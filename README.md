@@ -72,6 +72,15 @@ chmod +x build.sh
 
 ---
 
+## 已知限制
+
+- **不支持依赖受限权限（VPN / NetworkExtension / App Groups 等）的应用**：  
+  `unfairplay convert-decrypted-ipa-macos` 会剥离原有签名与描述文件，仅保留基础的 `app-sandbox`、`files.user-selected.read-write`、`network.client` 三项权限做本地 ad-hoc 重签。因此，强依赖 `com.apple.developer.networking.networkextension`（Packet Tunnel）、`com.apple.developer.networking.vpn.api`、`com.apple.security.application-groups`、`iCloud` 等受限权限的代理 / VPN 类应用（如 Egern 等），在 SIP 开启且无 Apple 开发者描述文件的情况下，转换后通常会启动闪退或无法启用隧道能力。
+- **覆盖保护与目录权限**：  
+  当目标位置（如 `/Applications`）已存在同名 `.app` 时，应用会在覆盖前弹出显式确认提示，并将原有应用移入废纸篓（而非直接永久删除）；转换完成后会自动将 `.app` 目录权限从 `0700` 调整为标准的 `0755`（`go+rX`）。
+
+---
+
 ## 常见问题
 
 - **为什么提取模型前必须把商店 App「打开运行一次」？**  
@@ -79,7 +88,7 @@ chmod +x build.sh
 - **报错 `FairPlay enrollment model directory must not be accessible by group or other users`？**  
   在「模型与环境配置」页面点击 **「一键修复安全权限 (700/600)」** 即可自动将模型目录设为 `700`、内部文件设为 `600`。
 - **转换后的 `.app` 启动闪退怎么办？**  
-  部分应用存在强签名校验或依赖特定 iPad 机型/键鼠映射，建议在「本地 IPA 处理」中选择 **「仅脱壳生成 IPA」**，然后通过 **PlayCover** 导入脱壳后的 `.ipa` 运行。
+  请先确认该应用不属于上述依赖 VPN / NetworkExtension / App Groups 的应用。对于普通应用或游戏，建议在「本地 IPA 处理」中选择 **「仅脱壳生成 IPA」**，然后通过 **PlayCover** 导入脱壳后的 `.ipa` 运行。
 
 ---
 
